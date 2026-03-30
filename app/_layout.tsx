@@ -6,11 +6,13 @@ import { Text, Platform } from 'react-native';
 
 import MapScreen from './(tabs)/index';
 import ProfileScreen from './(tabs)/profile';
+import { AuthProvider } from '../context/AuthContext';
 
 const Tab = createBottomTabNavigator();
 
 export default function RootLayout() {
   return (
+    <AuthProvider>
     <SafeAreaProvider>
       <NavigationContainer>
         <Tab.Navigator
@@ -59,5 +61,6 @@ export default function RootLayout() {
         </Tab.Navigator>
       </NavigationContainer>
     </SafeAreaProvider>
+    </AuthProvider>
   );
 }

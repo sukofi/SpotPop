@@ -5,90 +5,75 @@ import {
   StyleSheet,
   Animated,
   TouchableOpacity,
-  Platform,
 } from 'react-native';
-import { Marker, Callout } from 'react-native-maps';
-import { MockUser } from '../data/mockUsers';
+import { Marker } from 'react-native-maps';
+import { Bubble, sendReaction } from '../lib/db';
+import { useAuth } from '../context/AuthContext';
 
 interface UserBubbleProps {
-  user: MockUser;
+  bubble: Bubble;
 }
 
 const REACTIONS = ['❤️', '👋', '💬'];
 
-export default function UserBubble({ user }: UserBubbleProps) {
+export default function UserBubble({ bubble }: UserBubbleProps) {
+  const { userId } = useAuth();
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const [showReactions, setShowReactions] = useState(false);
   const [sentReaction, setSentReaction] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (user.isActive) {
-      const pulse = Animated.loop(
-        Animated.sequence([
-          Animated.timing(pulseAnim, {
-            toValue: 1.25,
-            duration: 800,
-            useNativeDriver: true,
-          }),
-          Animated.timing(pulseAnim, {
-            toValue: 1,
-            duration: 800,
-            useNativeDriver: true,
-          }),
-        ])
-      );
-      pulse.start();
-      return () => pulse.stop();
-    }
-  }, [user.isActive]);
+  const name = bubble.profiles?.name ?? '？';
+  const avatar = bubble.profiles?.avatar ?? '😊';
 
-  const handleReaction = (reaction: string) => {
+  useEffect(() => {
+    const pulse = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, { toValue: 1.25, duration: 800, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
+      ])
+    );
+    pulse.start();
+    return () => pulse.stop();
+  }, []);
+
+  const handleReaction = async (reaction: string) => {
     setSentReaction(reaction);
     setShowReactions(false);
     setTimeout(() => setSentReaction(null), 2000);
+
+    if (userId) {
+      await sendReaction(userId, bubble.id, reaction);
+    }
   };
 
   return (
     <Marker
-      coordinate={{ latitude: user.lat, longitude: user.lng }}
+      coordinate={{ latitude: bubble.lat, longitude: bubble.lng }}
       tracksViewChanges={false}
     >
       <View style={styles.container}>
-        {/* Speech bubble */}
+        {/* 吹き出し */}
         <View style={styles.speechBubble}>
-          <Text style={styles.commentText}>{user.comment}</Text>
+          <Text style={styles.commentText}>{bubble.comment}</Text>
           <View style={styles.bubbleTail} />
         </View>
 
-        {/* Avatar with optional glow */}
-        {user.isActive && (
-          <Animated.View
-            style={[
-              styles.glowRing,
-              { transform: [{ scale: pulseAnim }] },
-            ]}
-          />
-        )}
+        {/* グローリング */}
+        <Animated.View style={[styles.glowRing, { transform: [{ scale: pulseAnim }] }]} />
+
         <TouchableOpacity
-          style={[
-            styles.avatar,
-            user.isActive && styles.avatarActive,
-          ]}
+          style={styles.avatar}
           onPress={() => setShowReactions((v) => !v)}
           activeOpacity={0.8}
         >
-          <Text style={styles.avatarEmoji}>{user.avatar}</Text>
+          <Text style={styles.avatarEmoji}>{avatar}</Text>
         </TouchableOpacity>
 
-        {/* Reaction pop-up */}
+        {/* リアクション選択 */}
         {showReactions && (
           <View style={styles.reactionBar}>
             {REACTIONS.map((r) => (
-              <TouchableOpacity
-                key={r}
-                onPress={() => handleReaction(r)}
-                style={styles.reactionBtn}
-              >
+              <TouchableOpacity key={r} onPress={() => handleReaction(r)} style={styles.reactionBtn}>
                 <Text style={styles.reactionEmoji}>{r}</Text>
               </TouchableOpacity>
             ))}
@@ -101,16 +86,14 @@ export default function UserBubble({ user }: UserBubbleProps) {
           </View>
         )}
 
-        <Text style={styles.nameText}>{user.name}</Text>
+        <Text style={styles.nameText}>{name}</Text>
       </View>
     </Marker>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    alignItems: 'center',
-  },
+  container: { alignItems: 'center' },
   speechBubble: {
     backgroundColor: '#FFFFFF',
     borderRadius: 12,
@@ -123,14 +106,8 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
     elevation: 4,
-    position: 'relative',
   },
-  commentText: {
-    fontSize: 11,
-    color: '#333',
-    fontWeight: '500',
-    textAlign: 'center',
-  },
+  commentText: { fontSize: 11, color: '#333', fontWeight: '500', textAlign: 'center' },
   bubbleTail: {
     position: 'absolute',
     bottom: -6,
@@ -160,22 +137,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#F0F0F0',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#DDD',
-  },
-  avatarActive: {
-    borderColor: '#FFD93D',
     borderWidth: 2.5,
+    borderColor: '#FFD93D',
   },
-  avatarEmoji: {
-    fontSize: 22,
-  },
-  nameText: {
-    fontSize: 10,
-    color: '#555',
-    marginTop: 2,
-    fontWeight: '600',
-  },
+  avatarEmoji: { fontSize: 22 },
+  nameText: { fontSize: 10, color: '#555', marginTop: 2, fontWeight: '600' },
   reactionBar: {
     position: 'absolute',
     bottom: 50,
@@ -190,17 +156,8 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     elevation: 6,
   },
-  reactionBtn: {
-    padding: 4,
-  },
-  reactionEmoji: {
-    fontSize: 20,
-  },
-  sentReaction: {
-    position: 'absolute',
-    top: -20,
-  },
-  sentReactionText: {
-    fontSize: 24,
-  },
+  reactionBtn: { padding: 4 },
+  reactionEmoji: { fontSize: 20 },
+  sentReaction: { position: 'absolute', top: -20 },
+  sentReactionText: { fontSize: 24 },
 });
